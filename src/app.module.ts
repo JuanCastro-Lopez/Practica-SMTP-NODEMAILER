@@ -7,6 +7,7 @@ import { RolModule } from './rol/rol.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { AuthModule } from './auth/auth.module';
 import { MailModule } from './mail/mail.module';
+import { OrdersModule } from './orders/orders.module';
 import { validateEnv } from './config/env.validation';
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { validateEnv } from './config/env.validation';
     UsuariosModule,
     AuthModule,
     MailModule,
+    OrdersModule,
   ],
 })
 export class AppModule {}
