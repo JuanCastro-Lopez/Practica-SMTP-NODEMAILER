@@ -8,6 +8,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
 import { CategoriasModule } from './categorias/categorias.module';
 import { ProductosModule } from './productos/productos.module';
 import { RolModule } from './rol/rol.module';
+import { OrdersModule } from './orders/orders.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -43,6 +44,7 @@ async function bootstrap() {
     .addTag('Categorías', 'Consulta pública y administración del catálogo')
     .addTag('Productos', 'Consulta pública y administración del catálogo')
     .addTag('Roles', 'Gestión exclusiva para administradores')
+    .addTag('Orders', 'Creación y consulta de pedidos')
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig, {
     include: [
@@ -51,6 +53,7 @@ async function bootstrap() {
       CategoriasModule,
       ProductosModule,
       RolModule,
+      OrdersModule,
     ],
   });
   SwaggerModule.setup('api/docs', app, swaggerDocument);
