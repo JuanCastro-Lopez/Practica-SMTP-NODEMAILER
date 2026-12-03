@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Headers,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiHeader,
   ApiOkResponse,
   ApiOperation,
   ApiUnauthorizedResponse,
@@ -45,6 +47,34 @@ export class AuthController {
   })
   async register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);
+  }
+
+  @Post('bootstrap-admin')
+  @ApiOperation({
+    summary: 'Crear el primer administrador usando un secreto de bootstrap',
+    description:
+      'Operación de un solo uso, útil para inicializar una base de datos remota. Configure BOOTSTRAP_ADMIN_SECRET (mínimo 32 caracteres) como secreto del servicio, envíelo en el header x-bootstrap-secret y elimínelo después de crear el administrador. No permite crear más administradores una vez inicializada la cuenta.',
+  })
+  @ApiHeader({
+    name: 'x-bootstrap-secret',
+    description: 'Secreto temporal de bootstrap configurado en el servidor.',
+    required: true,
+    schema: { type: 'string', format: 'password', minLength: 32 },
+  })
+  @ApiBody({ type: RegisterDto })
+  @ApiCreatedResponse({ description: 'Administrador inicial creado.' })
+  @ApiBadRequestResponse({ description: 'Los datos enviados no son válidos.' })
+  @ApiConflictResponse({
+    description: 'Ya existe un administrador o el correo está registrado.',
+  })
+  @ApiForbiddenResponse({
+    description: 'El secreto es inválido o el bootstrap está desactivado.',
+  })
+  bootstrapAdmin(
+    @Body() registerDto: RegisterDto,
+    @Headers('x-bootstrap-secret') bootstrapSecret?: string,
+  ) {
+    return this.authService.bootstrapAdmin(registerDto, bootstrapSecret);
   }
 
   @Post('solicitar-otp')
