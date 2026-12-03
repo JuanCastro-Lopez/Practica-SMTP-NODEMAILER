@@ -1,4 +1,11 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+    ForbiddenException,
+    Injectable,
+    Optional,
+    UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { UsuariosService } from 'src/usuarios/usuarios.service';
 import { RegisterDto } from './dto/register.dto';
 import * as bcrypt from 'bcrypt';
@@ -18,8 +25,48 @@ export class AuthService {
     constructor(
         private readonly usuariosService: UsuariosService,
         private readonly jwtService: JwtService,
-        private readonly mailService: MailService
+        private readonly mailService: MailService,
+        @Optional() private readonly configService?: ConfigService,
     ) { }
+
+    async bootstrapAdmin(registerDto: RegisterDto, suppliedSecret?: string) {
+        const configuredSecret = this.configService?.get<string>(
+            'BOOTSTRAP_ADMIN_SECRET',
+        );
+
+        if (
+            !configuredSecret ||
+            configuredSecret.length < 32 ||
+            !suppliedSecret
+        ) {
+            throw new ForbiddenException(
+                'El bootstrap de administrador está deshabilitado.',
+            );
+        }
+
+        const expectedHash = createHash('sha256')
+            .update(configuredSecret)
+            .digest();
+        const suppliedHash = createHash('sha256')
+            .update(suppliedSecret)
+            .digest();
+
+        if (!timingSafeEqual(expectedHash, suppliedHash)) {
+            throw new ForbiddenException('Secreto de bootstrap inválido.');
+        }
+
+        const hashedPassword = await bcrypt.hash(registerDto.password, 10);
+        const user = await this.usuariosService.createInitialAdmin({
+            ...registerDto,
+            password: hashedPassword,
+            rolId: RoleId.ADMIN,
+        });
+
+        return {
+            message: 'Administrador inicial creado exitosamente',
+            user,
+        };
+    }
 
     async register(registerDto: RegisterDto) {
         const saltRounds = 10;

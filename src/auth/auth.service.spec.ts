@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { JwtService } from '@nestjs/jwt';
@@ -13,6 +13,8 @@ describe('AuthService', () => {
   let service: AuthService;
   const findByEmail = jest.fn();
   const signAsync = jest.fn();
+  const createInitialAdmin = jest.fn();
+  const configGet = jest.fn();
 
   beforeEach(async () => {
     findByEmail.mockReset().mockResolvedValue({
@@ -22,13 +24,15 @@ describe('AuthService', () => {
       password: 'hash',
     });
     signAsync.mockReset();
+    createInitialAdmin.mockReset();
+    configGet.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         {
           provide: UsuariosService,
-          useValue: { findByEmail },
+          useValue: { findByEmail, createInitialAdmin },
         },
         {
           provide: JwtService,
@@ -37,6 +41,10 @@ describe('AuthService', () => {
         {
           provide: MailService,
           useValue: {},
+        },
+        {
+          provide: ConfigService,
+          useValue: { get: configGet },
         },
       ],
     }).compile();
@@ -104,5 +112,51 @@ describe('AuthService', () => {
     }
 
     await module.close();
+  });
+
+  it('solo crea el administrador inicial cuando presenta el secreto configurado', async () => {
+    const secret = 'bootstrap-secret-0123456789-abcdef';
+    const registerDto = {
+      nombre: 'Admin inicial',
+      email: 'admin@example.com',
+      password: 'Password123',
+    };
+    let submittedDto:
+      | {
+          nombre: string;
+          email: string;
+          password: string;
+          rolId: number;
+        }
+      | undefined;
+
+    configGet.mockReturnValue(secret);
+    createInitialAdmin.mockImplementation(
+      (dto: NonNullable<typeof submittedDto>) => {
+        submittedDto = dto;
+        return Promise.resolve({
+          user: { id: 1, email: registerDto.email },
+        });
+      },
+    );
+
+    await expect(
+      service.bootstrapAdmin(registerDto, 'secreto-incorrecto'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(createInitialAdmin).not.toHaveBeenCalled();
+
+    await service.bootstrapAdmin(registerDto, secret);
+
+    const adminDto = submittedDto;
+    if (!adminDto) {
+      throw new Error('No se llamó al método de creación del administrador.');
+    }
+
+    expect(adminDto).toMatchObject({
+      nombre: registerDto.nombre,
+      email: registerDto.email,
+      rolId: 1,
+    });
+    expect(adminDto.password).not.toBe(registerDto.password);
   });
 });

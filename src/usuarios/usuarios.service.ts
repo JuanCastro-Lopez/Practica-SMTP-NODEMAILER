@@ -4,6 +4,8 @@ import { UsuarioEntity } from './entities/usuario.entity';
 import { LessThan, MoreThan, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { RolService } from 'src/rol/rol.service';
+import { RolEntity } from 'src/rol/entities/rol.entity';
+import { RoleId } from '../auth/authorization/role-id.enum';
 
 @Injectable()
 export class UsuariosService {
@@ -56,6 +58,7 @@ export class UsuariosService {
 
         //Omitir la contraseña en la respuesta
         const { password, ...userWithoutPassword } = userSaved;
+        void password;
 
         return {
             mesage: 'Usuario creado exitosamente',
@@ -63,6 +66,53 @@ export class UsuariosService {
         }
 
         
+    }
+
+    async createInitialAdmin(createUsuarioDto: CreateUsuarioDto) {
+        return this.usuariosRepository.manager.transaction(async (manager) => {
+            const rolesRepository = manager.getRepository(RolEntity);
+            const adminRole = await rolesRepository.findOne({
+                where: { id: RoleId.ADMIN },
+                lock: { mode: 'pessimistic_write' },
+            });
+
+            if (!adminRole) {
+                throw new ConflictException('El rol administrador no existe');
+            }
+
+            const repository = manager.getRepository(UsuarioEntity);
+            const existingAdmin = await repository.findOne({
+                where: { rolId: RoleId.ADMIN },
+            });
+
+            if (existingAdmin) {
+                throw new ConflictException(
+                    'Ya existe un administrador; el bootstrap ya fue utilizado.',
+                );
+            }
+
+            const userExists = await repository.findOne({
+                where: { email: createUsuarioDto.email },
+            });
+            if (userExists) {
+                throw new ConflictException(
+                    `El email ${createUsuarioDto.email} ya está registrado`,
+                );
+            }
+
+            const newUser = repository.create({
+                ...createUsuarioDto,
+                rol: adminRole,
+            });
+            const userSaved = await repository.save(newUser);
+            const { password, ...userWithoutPassword } = userSaved;
+            void password;
+
+            return {
+                mesage: 'Usuario creado exitosamente',
+                user: userWithoutPassword,
+            };
+        });
     }
 
     //1. Guardar el codigo OTP y la fecha de expiración en la base de datos
